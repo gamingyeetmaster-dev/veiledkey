@@ -3,6 +3,7 @@ import { Checker } from "@/components/Checker";
 import { Cite } from "@/components/Cite";
 import { JsonLd } from "@/components/JsonLd";
 import { KeyStrip } from "@/components/KeyStrip";
+import { SampleLink } from "@/components/SampleLink";
 import { plans, site } from "@/config/site";
 import { faq } from "@/content/faq";
 
@@ -23,15 +24,27 @@ const scriptRows: { type: string; prefix: string; state: "yes" | "spend" | "draf
 export default function Home() {
   return (
     <>
-      <section className="mx-auto max-w-6xl px-5 pt-12 sm:px-8 sm:pt-16">
+      <section className="mx-auto max-w-6xl px-5 pt-8 sm:px-8 sm:pt-16">
         <div className="grid items-end gap-x-12 gap-y-8 lg:grid-cols-[1.25fr_1fr]">
           <div>
-            <h1 className="display text-[2.5rem] sm:text-6xl">Is the public key behind your Bitcoin already public?</h1>
-            <p className="prose-block mt-6 text-lg text-ink-soft">
+            <h1 className="display text-[clamp(1.75rem,8.2vw,2rem)] sm:text-6xl">Is the public key behind your Bitcoin already public?</h1>
+            <p className="prose-block mt-5 text-[1.0625rem] text-ink-soft sm:mt-6 sm:text-lg">
               A quantum computer could only go after coins whose public key is visible. Paste your addresses to see
-              which keys are and, where a spend revealed one, the transaction that did it. What an attacker could do
-              with a visible key today is a separate question, and it gets a separate, sourced answer.
+              which keys are and, where a spend revealed one, the transaction that did it.
             </p>
+            <p className="prose-block mt-3 text-[1.0625rem] sm:mt-4 sm:text-lg">
+              The addresses you check never reach us: your browser asks public block explorers directly. An
+              address is public information that nobody can spend with today, and this site never asks for a
+              private key or seed phrase.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-6">
+              <SampleLink className="inline-block bg-ink px-5 py-2.5 font-semibold text-white hover:bg-ink-soft">
+                Try it with sample addresses
+              </SampleLink>
+              <p className="text-[0.9375rem] text-muted">
+                No Bitcoin of your own? The sample includes the public key from Bitcoin&rsquo;s first block.
+              </p>
+            </div>
           </div>
           <figure className="grid gap-4 border-l-2 border-rule pl-5">
             <div>

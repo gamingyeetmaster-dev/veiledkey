@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { assessTargets, deepenEvidence, parseBatch, TooManyTargetsError } from "@/engine/assess";
 import { BLOCKSTREAM, EsploraClient, EsploraError, MEMPOOL_SPACE } from "@/engine/esplora";
 import type { Assessment } from "@/engine/types";
 import { SAMPLE_INPUT, site } from "@/config/site";
 import { Results } from "./Results";
+import { SAMPLE_EVENT } from "./SampleLink";
 
 type Phase = "idle" | "running" | "done";
 
@@ -22,6 +23,7 @@ export function Checker() {
   const [scanning, setScanning] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const preview = useMemo(() => parseBatch(text), [text]);
   const overLimit = preview.targets.length > site.freeLimit;
@@ -162,24 +164,43 @@ export function Checker() {
     void run(SAMPLE_INPUT);
   };
 
+  // The "try the sample" button at the top of the page asks for the same thing as the one in the form.
+  useEffect(() => {
+    const onSample = () => {
+      // Go to the form even when a check is already running, so the press is never a dead one.
+      // Focus goes with it: otherwise the next Tab would start from the top of the page again.
+      formRef.current?.scrollIntoView({ block: "start" });
+      formRef.current?.focus({ preventScroll: true });
+      if (phase === "running") return;
+      loadSample();
+    };
+    window.addEventListener(SAMPLE_EVENT, onSample);
+    return () => window.removeEventListener(SAMPLE_EVENT, onSample);
+  });
+
   const counted = preview.targets.length;
   const rejected = preview.rejected.length;
 
   return (
     <div>
       <form
+        ref={formRef}
         onSubmit={(e) => {
           e.preventDefault();
           void run(text);
         }}
-        className="border border-ink bg-sheet"
+        tabIndex={-1}
+        aria-label="Check Bitcoin addresses"
+        className="scroll-mt-4 border border-ink bg-sheet"
       >
         <label htmlFor={inputId} className="block px-4 pt-4 text-[0.9375rem] font-semibold sm:px-5">
           Bitcoin addresses to check
         </label>
         <p id={`${inputId}-help`} className="px-4 pt-1 text-[0.875rem] text-muted sm:px-5">
           One address, or up to {site.freeLimit} separated by lines, commas or spaces. A raw public key also works, for
-          old pay-to-public-key outputs.
+          old pay-to-public-key outputs. An address is public information, and nobody can spend with one today. It
+          goes from your browser to mempool.space and, for cross-checking or failover, blockstream.info, never to our
+          servers.
         </p>
         <textarea
           id={inputId}
@@ -219,8 +240,13 @@ export function Checker() {
               {counted > 1 ? `Check ${counted} addresses` : "Check exposure"}
             </button>
           )}
-          <button type="button" onClick={loadSample} disabled={phase === "running"} className="link text-[0.9375rem] disabled:opacity-50">
-            Run a sample with public addresses
+          <button
+            type="button"
+            onClick={loadSample}
+            disabled={phase === "running"}
+            className="border border-ink px-5 py-2.5 font-semibold hover:bg-paper disabled:opacity-50"
+          >
+            Try it with sample addresses
           </button>
           <label className="ml-auto flex items-center gap-2 text-[0.875rem] text-muted">
             <input
@@ -252,8 +278,8 @@ export function Checker() {
             </span>
           ) : (
             <span>
-              Runs in your browser. Addresses go only to mempool.space and blockstream.info to read public data, never to
-              our servers. Never enter a private key or seed phrase.
+              Runs in your browser. Never enter a private key or seed phrase: if the page recognises one,
+              nothing is sent.
             </span>
           )}
         </div>
