@@ -25,6 +25,8 @@ const numbers = async (page: Page) => {
     pages: { label: string; n: number }[];
     sources: { label: string; n: number }[];
     referrers: { label: string; n: number }[];
+    checks: { label: string; n: number }[];
+    checkers: { label: string; n: number }[];
   };
 };
 
@@ -36,7 +38,7 @@ test("a browser driven by a program is not counted", async ({ page }) => {
   await expect(page).toHaveURL(/\/methodology$/);
   await page.waitForTimeout(500);
   expect(hits).toEqual([]);
-  expect((await numbers(page)).days[0]).toEqual({ day: expect.any(String), visitors: 0, views: 0 });
+  expect((await numbers(page)).days[0]).toEqual({ day: expect.any(String), visitors: 0, views: 0, checks: 0, checkers: 0 });
 });
 
 test("a page a person opens reports itself once, the link's tag leaves the address bar, and Back still works", async ({ page, baseURL }) => {
@@ -80,42 +82,88 @@ test("a page a person opens reports itself once, the link's tag leaves the addre
   expect(stats.referrers).toEqual([{ label: "direct or unknown", n: 1 }]);
 });
 
-test("nothing is sent to the site while an assessment runs", async ({ page, baseURL, context }) => {
+test("a check sends the site nothing while it runs, and one word when it finishes", async ({ page, baseURL, context }) => {
   await asAPerson(page);
   const all: { url: string; body: string | null }[] = [];
   page.on("request", (r) => all.push({ url: r.url(), body: r.postData() }));
   await mockIndexers(page);
+  // Hold the explorers' answers, so there is a stretch of time in which the check is running.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/^https:\/\/(mempool\.space|blockstream\.info)\//, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const own = new URL(baseURL!).host;
+  const hits = () => all.filter((r) => r.url.endsWith("/api/hit"));
 
   await page.goto("/");
-  await expect.poll(() => all.filter((r) => r.url.endsWith("/api/hit")).length).toBe(1);
+  await expect.poll(() => hits().length).toBe(1);
   const before = all.length;
 
   await page.getByLabel("Bitcoin addresses to check").fill(PORTFOLIO_INPUT);
   await page.locator("form button[type=submit]").click();
-  await page.getByTestId("results").waitFor();
+  await expect(page.locator("form")).toContainText("Reading public chain data");
   await page.waitForTimeout(500);
-
-  const own = new URL(baseURL!).host;
+  // While it runs: the explorers have been asked, and this site has been sent nothing at all.
   const during = all.slice(before);
   expect(during.some((r) => new URL(r.url).host === "mempool.space")).toBe(true);
-  // From the moment the check starts, nothing with a body goes to this site, and the counter is not called again.
   for (const r of during.filter((x) => new URL(x.url).host === own)) {
     expect(r.body, r.url).toBeNull();
     expect(r.url).not.toContain("/api/");
   }
-  // The one report made when the page opened holds the path and nothing else.
-  const hits = all.filter((r) => r.url.endsWith("/api/hit"));
-  expect(hits).toHaveLength(1);
-  expect(JSON.parse(hits[0].body!)).toEqual({ p: "/" });
+  expect(hits()).toHaveLength(1);
+
+  release();
+  await page.getByTestId("results").waitFor();
+  // When it finishes: one message, holding one word.
+  await expect.poll(() => hits().length).toBe(2);
+  await page.waitForTimeout(500);
+  expect(hits()).toHaveLength(2);
+  expect(JSON.parse(hits()[0].body!)).toEqual({ p: "/" });
+  expect(hits()[1].body).toBe('{"c":"own"}');
+  // Nothing else with anything in it goes to this site, and no address goes to it in any form.
+  const withBody = all.filter((r) => new URL(r.url).host === own && r.body !== null);
+  expect(withBody).toHaveLength(2);
   for (const r of all.filter((x) => new URL(x.url).host === own)) {
     for (const address of Object.keys(PORTFOLIO)) {
       expect(r.url).not.toContain(address);
       expect(r.body ?? "").not.toContain(address);
     }
   }
+
+  // The sample is reported as the sample.
+  await page.getByRole("button", { name: "Try a sample" }).click();
+  await page.getByTestId("results").waitFor();
+  await expect.poll(() => hits().length).toBe(3);
+  expect(hits()[2].body).toBe('{"c":"sample"}');
+
   // Counting needs no cookie and no storage.
   expect(await context.cookies()).toEqual([]);
   expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 });
+
+  // One person ran two checks, one of them on addresses of their own.
+  const stats = await numbers(page);
+  expect(stats.checks).toEqual([
+    { label: "own", n: 1 },
+    { label: "sample", n: 1 },
+  ]);
+  expect(stats.checkers).toEqual([
+    { label: "any", n: 1 },
+    { label: "own", n: 1 },
+  ]);
+});
+
+test("a browser driven by a program does not report its checks", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (r) => r.url().endsWith("/api/hit") && sent.push(r.postData() ?? ""));
+  await mockIndexers(page);
+  await page.goto("/");
+  await page.getByLabel("Bitcoin addresses to check").fill(PORTFOLIO_INPUT);
+  await page.locator("form button[type=submit]").click();
+  await page.getByTestId("results").waitFor();
+  await page.waitForTimeout(500);
+  expect(sent).toEqual([]);
 });
 
 test("the statistics page shows the numbers to the key, and to nobody else", async ({ page, request }) => {
@@ -153,6 +201,10 @@ test("the statistics page shows the numbers to the key, and to nobody else", asy
   await expect(stats.getByRole("row", { name: /Home and checker/ })).toContainText("3");
   await expect(stats.getByRole("row", { name: /For business/ })).toContainText("2");
   await expect(stats.getByRole("row", { name: /test-tag/ })).toContainText("1");
+  // The check counts made by the test before this one.
+  const checks = stats.getByTestId("checks");
+  await expect(checks.getByText("People who ran a check").locator("xpath=..")).toContainText(/People who ran a check1Counted/);
+  await expect(checks.getByText("Checks finished").locator("xpath=..")).toContainText("1 on addresses people entered, 1 of the sample.");
 
   // The chart is one stop for the keyboard, and the arrow keys read it a day at a time.
   const chart = stats.getByRole("group", { name: /Visitors per day/ });
@@ -246,4 +298,39 @@ test("the statistics page is not in the sitemap, and is not itself counted", asy
   await page.goto("/stats");
   await page.waitForTimeout(500);
   expect(hits).toEqual([]);
+});
+
+// Last, so the page views it adds are in nobody else's totals.
+test("leaving the page stops a check, and a stopped check is not counted", async ({ page }) => {
+  await asAPerson(page);
+  const sent: string[] = [];
+  page.on("request", (r) => r.url().endsWith("/api/hit") && sent.push(r.postData() ?? ""));
+  await mockIndexers(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const explorers: string[] = [];
+  await page.route(/^https:\/\/(mempool\.space|blockstream\.info)\//, async (route) => {
+    explorers.push(route.request().url());
+    await held;
+    await route.fallback().catch(() => {});
+  });
+  const before = await numbers(page);
+
+  await page.goto("/");
+  await page.getByLabel("Bitcoin addresses to check").fill(PORTFOLIO_INPUT);
+  await page.locator("form button[type=submit]").click();
+  await expect(page.locator("form")).toContainText("Reading public chain data");
+  // Mid-check, the visitor follows a link to another page of the site.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Learn" }).click();
+  await expect(page).toHaveURL(/\/learn\/?$/);
+  const asked = explorers.length;
+  release();
+  await page.waitForTimeout(800);
+
+  // The two pages reported themselves. No check was reported, and the explorers were asked nothing more.
+  expect(sent.map((body) => JSON.parse(body))).toEqual([{ p: "/" }, { p: "/learn" }]);
+  expect(explorers).toHaveLength(asked);
+  const after = await numbers(page);
+  expect(after.checks).toEqual(before.checks);
+  expect(after.checkers).toEqual(before.checkers);
 });

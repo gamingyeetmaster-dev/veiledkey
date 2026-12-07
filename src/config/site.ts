@@ -6,7 +6,7 @@ export const site = {
   name: "Veiledkey",
   tagline: "Bitcoin public-key exposure, with the evidence",
   description:
-    "Check whether the public keys behind your Bitcoin addresses are already visible on-chain. Published rules, the transaction that revealed a key where it can be found, downloadable reports. No private keys, no account.",
+    "Check whether the public keys behind your Bitcoin addresses are already visible on-chain and, where a spend revealed a key, see the transaction that did it. It is free, runs in your browser and needs only public addresses.",
   /** Set NEXT_PUBLIC_SITE_URL in production. */
   url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
   /** Public contact address for inquiries. Set NEXT_PUBLIC_CONTACT_EMAIL. */
@@ -15,8 +15,8 @@ export const site = {
   stripeReportLink: process.env.NEXT_PUBLIC_STRIPE_REPORT_LINK ?? "",
   /** Addresses per assessment in the free web tool. */
   freeLimit: Math.max(1, Number(process.env.NEXT_PUBLIC_MAX_ADDRESSES ?? 25) || 25),
-  /** Date the research summarised on the site was last verified against its sources. */
-  sourcesVerified: "5 December 2026",
+  /** When the research summarised on the site was last verified against its sources: all of it on the 5th, the figures on the home page and the December statements again on the 7th. */
+  sourcesVerified: "5 to 7 December 2026",
   /** Date the privacy page and the terms were last changed. Update it whenever either page changes. */
   policyUpdated: "7 December 2026",
   /** Named on the privacy page once chosen, for example "Vercel Inc." Set NEXT_PUBLIC_HOSTING_PROVIDER. */
@@ -44,7 +44,7 @@ export const plans = {
       "Balances and spend counts compared with a second block explorer",
       "Sweep-fee estimate at current rates",
       "PDF, JSON and CSV reports",
-      "No account. Addresses never reach our servers",
+      "Runs without an account, and addresses never reach our servers",
     ],
   },
   report: {

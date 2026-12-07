@@ -119,8 +119,9 @@ function Summary({ a }: { a: Assessment }) {
           )}
         </div>
         <div className="bg-sheet p-5 sm:p-7">
-          <p className="text-[0.875rem] font-semibold text-muted">Can an exposed key be attacked today?</p>
+          <p className="text-[0.875rem] font-semibold text-muted">Can a quantum computer attack an exposed key today?</p>
           <h2 className="heading mt-2 text-2xl sm:text-[1.75rem]">No. {EXPLOITABILITY.headline}.</h2>
+          <p className="mt-3 text-[0.9375rem] text-ink-soft">{EXPLOITABILITY.recent}</p>
           <details className="mt-4 text-[0.9375rem]">
             <summary className="link inline">What that means, with sources</summary>
             <div className="prose-block mt-3 text-ink-soft">
@@ -399,7 +400,7 @@ export function Results({
   scanning: number | null;
 }) {
   return (
-    <div className="mt-10" data-testid="results">
+    <div data-testid="results">
       {a.findings.length > 0 && <Summary a={a} />}
       <p className="mt-3 text-[0.8125rem] text-muted">
         {a.tip ? `Chain tip block ${a.tip.height.toLocaleString("en-US")}. ` : "Chain tip unavailable. "}

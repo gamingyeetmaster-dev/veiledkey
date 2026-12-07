@@ -10,12 +10,16 @@ interface Row {
 interface Stats {
   from: string;
   to: string;
-  days: { day: string; visitors: number; views: number }[];
+  days: { day: string; visitors: number; views: number; checks?: number; checkers?: number }[];
   pages: Row[];
   referrers: Row[];
   sources: Row[];
   countries: Row[];
   events: Row[];
+  /** Finished checks: "own" addresses or the built-in "sample". */
+  checks?: Row[];
+  /** People who ran a check, once a day: "any", and "own" for those who checked their own addresses. */
+  checkers?: Row[];
 }
 
 const SPANS = [7, 30, 90] as const;
@@ -74,6 +78,36 @@ function Tile({ title, visitors, views }: { title: string; visitors: number; vie
         {visitors === 1 ? "visitor" : "visitors"}, {number.format(views)} page {views === 1 ? "view" : "views"}
       </p>
     </div>
+  );
+}
+
+/** How much the checker was used in the period on screen. These are the figures to quote. */
+function Checks({ stats }: { stats: Stats }) {
+  const of = (rows: Row[] | undefined, label: string) => rows?.find((r) => r.label === label)?.n ?? 0;
+  const own = of(stats.checks, "own");
+  const sample = of(stats.checks, "sample");
+  const cells: [string, number, string][] = [
+    ["People who ran a check", of(stats.checkers, "any"), "Counted once a day each."],
+    ["of them on addresses they entered", of(stats.checkers, "own"), "The rest ran only the sample."],
+    ["Checks finished", own + sample, `${number.format(own)} on addresses people entered, ${number.format(sample)} of the sample.`],
+  ];
+  return (
+    <section className="mt-10" data-testid="checks">
+      <h2 className="heading text-xl">Checks run</h2>
+      <p className="mt-1 text-[0.9375rem] text-muted">
+        From {shortDay(stats.from)} to {shortDay(stats.to)}. Counting began on 7 December 2026. Each visitor&rsquo;s
+        browser reports its own checks, so read these as approximate.
+      </p>
+      <dl className="mt-3 grid gap-px border border-rule bg-rule sm:grid-cols-3">
+        {cells.map(([label, n, note]) => (
+          <div key={label} className="bg-sheet px-5 py-4">
+            <dt className="text-[0.9375rem] text-ink-soft">{label}</dt>
+            <dd className="display mt-1 text-3xl">{number.format(n)}</dd>
+            <dd className="mt-1 text-[0.875rem] text-muted">{note}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -342,6 +376,8 @@ export function StatsView() {
             {days.length > 7 && <Tile title={`Last ${days.length} days`} {...sum(days)} />}
           </div>
 
+          <Checks stats={stats} />
+
           <div className="mt-10 flex flex-wrap items-baseline justify-between gap-3">
             <h2 className="heading text-xl">Visitors by day</h2>
             <div role="group" aria-label="Period" className="flex border border-rule text-[0.9375rem]">
@@ -366,12 +402,14 @@ export function StatsView() {
           )}
           <details className="mt-4 text-[0.9375rem]">
             <summary className="cursor-pointer text-ink-soft">Show every day as a table</summary>
-            <table className="mt-3 w-full max-w-md border-collapse text-left">
+            <table className="mt-3 w-full max-w-xl border-collapse text-left">
               <thead>
                 <tr className="border-b border-rule text-[0.875rem] text-muted">
                   <th scope="col" className="py-2 pr-4 font-semibold">Day</th>
                   <th scope="col" className="py-2 pr-4 text-right font-semibold">Visitors</th>
-                  <th scope="col" className="py-2 text-right font-semibold">Page views</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Page views</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-semibold">Ran a check</th>
+                  <th scope="col" className="py-2 text-right font-semibold">Checks</th>
                 </tr>
               </thead>
               <tbody>
@@ -379,7 +417,9 @@ export function StatsView() {
                   <tr key={d.day} className="border-b border-rule-soft">
                     <th scope="row" className="py-1.5 pr-4 font-normal">{shortDay(d.day)}</th>
                     <td className="py-1.5 pr-4 text-right font-mono tabular-nums">{number.format(d.visitors)}</td>
-                    <td className="py-1.5 text-right font-mono tabular-nums">{number.format(d.views)}</td>
+                    <td className="py-1.5 pr-4 text-right font-mono tabular-nums">{number.format(d.views)}</td>
+                    <td className="py-1.5 pr-4 text-right font-mono tabular-nums">{number.format(d.checkers ?? 0)}</td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">{number.format(d.checks ?? 0)}</td>
                   </tr>
                 ))}
               </tbody>

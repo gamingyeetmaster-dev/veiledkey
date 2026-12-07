@@ -123,7 +123,7 @@ export default function Methodology() {
         </li>
       </ol>
 
-      <h2 className="heading mt-14 text-2xl">The second axis: can it be attacked today</h2>
+      <h2 className="heading mt-14 text-2xl">The second axis: can a quantum computer attack it today</h2>
       <div className="prose-block mt-4 text-ink-soft">
         {EXPLOITABILITY.body.map((p) => (
           <p key={p.slice(0, 24)}>{p}</p>

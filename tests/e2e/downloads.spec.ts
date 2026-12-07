@@ -16,7 +16,7 @@ test("the JSON report carries findings, evidence, rules, sources and limits", as
   const { name, bytes } = await download(page, "Download JSON");
   expect(name).toMatch(/^key-exposure-\d{4}-\d{2}-\d{2}-block-978852\.json$/);
   const report = JSON.parse(bytes.toString("utf8"));
-  expect(report.methodologyVersion).toBe("1.0.0");
+  expect(report.methodologyVersion).toBe("1.0.1");
   expect(report.chainTip.height).toBe(978852);
   expect(report.summary.totalSats).toBe(825_000_000);
   expect(report.summary.exposedSats).toBe(325_000_000);
@@ -71,7 +71,7 @@ test("the CSV report has one row per address", async ({ page }) => {
   expect(safe).toContain(",assessed,P2PKH,Key not exposed on-chain,R5,5.00000000,0.00000000,");
   expect(lines.find((l) => l.startsWith(P2WPKH.address))).toContain("1.00000000,1.00000000");
   // Every row states the present-day answer, the methodology version and the block height.
-  for (const row of lines.slice(1)) expect(row).toMatch(/,no,1\.0\.0,978852,\d{4}-\d{2}-\d{2}T[^,]+$/);
+  for (const row of lines.slice(1)) expect(row).toMatch(/,no,1\.0\.1,978852,\d{4}-\d{2}-\d{2}T[^,]+$/);
 });
 
 test("the PDF report is a real PDF built in the browser", async ({ page, baseURL }) => {

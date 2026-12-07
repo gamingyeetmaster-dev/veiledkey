@@ -21,9 +21,17 @@
  * test a guessed address and browser name against the numbers; the privacy
  * page says so, and says that the database provider keeps restore points.
  *
- * Nothing about a check is ever sent here. The page reports that it was
- * opened, never what was typed into it, and it reports nothing while an
- * assessment runs (tests/e2e/visits.spec.ts holds the test).
+ * When a check finishes, the page also says so: one more message to the same
+ * endpoint, holding the single word "own" or "sample" (whether the visitor's
+ * own addresses were checked or the built-in sample). The endpoint adds one to
+ * the day's checks of that kind and, once a day per visitor, one to the day's
+ * count of people who ran a check, and one more to the count of people who ran
+ * one on addresses of their own. To do that it stores the visitor's number for
+ * the day a second time, marked "c", and a third time, marked "o", for an
+ * "own" check; both go when the day's other numbers do. The message never
+ * holds an address, how many there were, or anything that was found, and the
+ * counter is sent nothing while a check is still running
+ * (tests/e2e/visits.spec.ts holds the test).
  *
  * The numbers are a rough picture, not an audit. A program that sets out to
  * look like a browser can add to them. What it can add is bounded: a limit on
@@ -236,6 +244,34 @@ export interface Hit {
   source: string | null;
 }
 
+/** What a finished check says about itself: whose addresses they were, and nothing else. */
+export type Check = "own" | "sample";
+
+function parseBody(text: string): Record<string, unknown> | null {
+  if (text.length === 0 || text.length > MAX_BODY) return null;
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  return body as Record<string, unknown>;
+}
+
+/**
+ * Reads the report of a finished check: exactly {"c":"own"} or {"c":"sample"}.
+ * A message with anything else in it is dropped whole, so nothing about the
+ * addresses can ride along with it.
+ */
+export function parseCheck(text: string): Check | null {
+  const body = parseBody(text);
+  if (!body) return null;
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== "c") return null;
+  return body.c === "own" || body.c === "sample" ? body.c : null;
+}
+
 const bareHost = (host: string) =>
   host
     .toLowerCase()
@@ -245,15 +281,11 @@ const bareHost = (host: string) =>
 
 /** Reads what a page sent. Anything that is not exactly the expected shape is dropped. */
 export function parseHit(text: string, ownHost: string): Hit | null {
-  if (text.length === 0 || text.length > MAX_BODY) return null;
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
-  const { p, r, v } = body as Record<string, unknown>;
+  const body = parseBody(text);
+  if (!body) return null;
+  // A message about a check is never also read as a page view.
+  if ("c" in body) return null;
+  const { p, r, v } = body;
   if (typeof p !== "string") return null;
   const path = p === "other" ? "other" : p.startsWith("/") ? pageLabel(p) : null;
   if (!path) return null;
@@ -265,6 +297,44 @@ export function parseHit(text: string, ownHost: string): Hit | null {
   }
   const tag = typeof v === "string" ? v.toLowerCase() : "";
   return { path, referrer, source: TAG.test(tag) && tag !== OVERFLOW ? tag : null };
+}
+
+/** Today's number for a visitor: a hash of the day's random value, their address and their browser's name. */
+async function visitorId(db: Database, visitor: { who: string; agent: string }, now: number): Promise<string> {
+  const todaysSalt = await saltFor(db, now);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${todaysSalt}\n${visitor.who}\n${visitor.agent}`),
+  );
+  return hex(new Uint8Array(digest).slice(0, 8));
+}
+
+/**
+ * Adds one finished check, and one person who ran a check if this visitor has
+ * not run one today. People who checked addresses of their own are also
+ * counted separately from people who only ran the sample.
+ *
+ * The visitor's number is kept a second time with a letter in front ("c" for
+ * any check, "o" for a check of their own addresses), which is how the same
+ * table can tell "has visited today" from "has run a check today". It is
+ * deleted with the rest of the day's numbers.
+ */
+export async function recordCheck(
+  db: Database,
+  check: Check,
+  visitor: { who: string; agent: string },
+  now = Date.now(),
+): Promise<void> {
+  await prepared(db);
+  const day = dayOf(now);
+  const id = await visitorId(db, visitor, now);
+  const seen = (mark: string) => db.prepare("INSERT OR IGNORE INTO seen (day, id) VALUES (?, ?)").bind(day, mark);
+  await db.batch([
+    bump(db, day, "check", check),
+    bumpIfNew(db, day, "checkers", "any", `c${id}`),
+    seen(`c${id}`),
+    ...(check === "own" ? [bumpIfNew(db, day, "checkers", "own", `o${id}`), seen(`o${id}`)] : []),
+  ]);
 }
 
 /**
@@ -280,12 +350,7 @@ export async function recordVisit(
 ): Promise<void> {
   await prepared(db);
   const day = dayOf(now);
-  const todaysSalt = await saltFor(db, now);
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${todaysSalt}\n${visitor.who}\n${visitor.agent}`),
-  );
-  const id = hex(new Uint8Array(digest).slice(0, 8));
+  const id = await visitorId(db, visitor, now);
 
   const country = visitor.country && /^[A-Z][A-Z0-9]$/.test(visitor.country) ? visitor.country : "unknown";
   // The database runs a group of statements as one transaction: all of it
@@ -336,16 +401,21 @@ export async function handleHit(
   if (lastMinute > MAX_PER_MINUTE || lastHour > MAX_PER_HOUR) return NO_CONTENT();
 
   let hit: Hit | null = null;
+  let check: Check | null = null;
   try {
     // Read with a limit of its own: a body can arrive without saying how long it is.
     const text = await readLimited(request.body, MAX_BODY);
-    hit = text === null ? null : parseHit(text, new URL(request.url).host);
+    if (text !== null) {
+      check = parseCheck(text);
+      if (!check) hit = parseHit(text, new URL(request.url).host);
+    }
   } catch {
     hit = null;
+    check = null;
   }
-  if (!hit) return NO_CONTENT();
   try {
-    await recordVisit(db, hit, { who, agent, country }, now);
+    if (check) await recordCheck(db, check, { who, agent }, now);
+    else if (hit) await recordVisit(db, hit, { who, agent, country }, now);
   } catch {
     // The store being unavailable or over its daily allowance must not affect the page.
   }
@@ -357,12 +427,17 @@ export interface Stats {
   /** Days are counted in UTC. */
   from: string;
   to: string;
-  days: { day: string; visitors: number; views: number }[];
+  /** `checks` is every finished check; `checkers` is people who ran at least one, counted once a day. */
+  days: { day: string; visitors: number; views: number; checks: number; checkers: number }[];
   pages: { label: string; n: number }[];
   referrers: { label: string; n: number }[];
   sources: { label: string; n: number }[];
   countries: { label: string; n: number }[];
   events: { label: string; n: number }[];
+  /** Finished checks, by whose addresses they were: "own" or "sample". */
+  checks: { label: string; n: number }[];
+  /** People who ran a check, once a day: "any" check, and "own" for those who checked their own addresses. */
+  checkers: { label: string; n: number }[];
 }
 
 /** The counters for the last `span` days, today included, added up for the stats page. */
@@ -387,10 +462,13 @@ export async function readStats(db: Database, span: number, now = Date.now()): P
       .all<{ label: string; total: number }>();
     return results.map((row) => ({ label: String(row.label), n: Number(row.total) || 0 }));
   };
-  const [daily, pages, referrers, sources, countries, events] = await Promise.all([
+  const [daily, pages, referrers, sources, countries, events, checks, checkers] = await Promise.all([
     db
       .prepare(
-        "SELECT day, kind, SUM(n) AS total FROM counts WHERE day >= ? AND day <= ? AND kind IN ('page', 'visitors') GROUP BY day, kind",
+        `SELECT day, kind, SUM(n) AS total FROM counts
+         WHERE day >= ? AND day <= ?
+           AND (kind IN ('page', 'visitors', 'check') OR (kind = 'checkers' AND label = 'any'))
+         GROUP BY day, kind`,
       )
       .bind(from, to)
       .all<{ day: string; kind: string; total: number }>(),
@@ -399,16 +477,21 @@ export async function readStats(db: Database, span: number, now = Date.now()): P
     ranked("source"),
     ranked("country"),
     ranked("event"),
+    ranked("check"),
+    ranked("checkers"),
   ]);
 
-  const perDay = new Map(dayList.map((day) => [day, { day, visitors: 0, views: 0 }]));
+  const perDay = new Map(dayList.map((day) => [day, { day, visitors: 0, views: 0, checks: 0, checkers: 0 }]));
   for (const row of daily.results) {
     const entry = perDay.get(row.day);
     if (!entry) continue;
-    if (row.kind === "page") entry.views = Number(row.total) || 0;
-    if (row.kind === "visitors") entry.visitors = Number(row.total) || 0;
+    const total = Number(row.total) || 0;
+    if (row.kind === "page") entry.views = total;
+    if (row.kind === "visitors") entry.visitors = total;
+    if (row.kind === "check") entry.checks = total;
+    if (row.kind === "checkers") entry.checkers = total;
   }
-  return { ok: true, from, to, days: [...perDay.values()], pages, referrers, sources, countries, events };
+  return { ok: true, from, to, days: [...perDay.values()], pages, referrers, sources, countries, events, checks, checkers };
 }
 
 function refuse(status: number, error: string, message: string): Response {

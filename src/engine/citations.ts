@@ -104,6 +104,27 @@ const list: Citation[] = [
     url: "https://csrc.nist.gov/pubs/ir/8547/final",
   },
   {
+    id: "cisa2026",
+    title: "Joint Statement on Recent Advances in Cryptographic and Cybersecurity Capabilities",
+    publisher: "Office of the National Cyber Director, National Security Agency and Cybersecurity and Infrastructure Security Agency",
+    date: "2 December 2026",
+    url: "https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities",
+  },
+  {
+    id: "chrome2026",
+    title: "Keeping HTTPS Connections Safe in Chrome",
+    publisher: "Chrome Security Team, Google",
+    date: "3 December 2026",
+    url: "https://blog.google/security/keeping-https-connections-safe-in-chrome/",
+  },
+  {
+    id: "devs2026",
+    title: "Joint statement on post-quantum signature prioritization",
+    publisher: "Nine Bitcoin developers, on Delving Bitcoin",
+    date: "3 December 2026",
+    url: "https://delvingbitcoin.org/t/joint-statement-on-post-quantum-signature-prioritization/3166",
+  },
+  {
     id: "fips204",
     title: "FIPS 204: Module-Lattice-Based Digital Signature Standard (ML-DSA)",
     publisher: "National Institute of Standards and Technology",

@@ -368,7 +368,7 @@ describe("reports", () => {
     expect(lines[0].startsWith("input,status,script_type,exposure,rule,")).toBe(true);
     expect(lines[0].split(",").length).toBe(22);
     expect(lines[1].startsWith(P2TR + ",assessed,P2TR (Taproot),Key exposed by script type,R2,0.00001000,0.00001000,1,0,")).toBe(true);
-    expect(lines[1].endsWith(",no,1.0.0,900000,2026-12-05T00:00:00.000Z")).toBe(true);
+    expect(lines[1].endsWith(",no,1.0.1,900000,2026-12-05T00:00:00.000Z")).toBe(true);
     // The rejected entry is accounted for, but its text is not reproduced and no cell can start a formula.
     expect(lines[2].startsWith("[11-character entry not shown],rejected,")).toBe(true);
     expect(lines.length).toBe(4);

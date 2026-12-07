@@ -6,7 +6,7 @@ import { pageMeta } from "@/lib/meta";
 export const metadata: Metadata = pageMeta(
   "/privacy",
   "Privacy",
-  "What Veiledkey does and does not see. The addresses you check go from your browser to two public block explorers, never to our servers. No cookies, no third-party trackers, no account.",
+  "What Veiledkey does and does not see. The addresses you check go from your browser to public block explorers, never to our servers. The site sets no cookies and loads no third-party trackers.",
 );
 
 export default function Privacy() {
@@ -63,7 +63,7 @@ export default function Privacy() {
           address. It is shown so you can see why it was skipped.
         </p>
         <p>
-          This is a safety net, not a guarantee. English seed phrases are recognised from the standard word list
+          This check is a safety net and can miss things. English seed phrases are recognised from the standard word list
           in the layouts people usually keep them in: on one line, one word per line, numbered or labelled, or
           shortened to four letters a word. Phrases in other languages are recognised when pasted on their own with
           their words apart. A secret in a
@@ -112,9 +112,9 @@ export default function Privacy() {
       <h2 className="heading mt-12 text-2xl">Cookies, visit counts and logs</h2>
       <div className="prose-block mt-4 text-ink-soft">
         <p>
-          There are no cookies, no advertising and no third-party trackers or analytics scripts. The site is served
+          The site sets no cookies and carries no advertising, third-party trackers or analytics scripts. It is served
           by {host}, which keeps standard request logs (such as IP address, time, the page requested and browser details) for
-          the pages you load.
+          the pages you load and for the counting messages described below.
           Those requests never contain the addresses you check.
         </p>
         {site.visitCounter && (
@@ -128,11 +128,22 @@ export default function Privacy() {
               country is added to a total. The site also keeps a daily total of request forms delivered.
             </p>
             <p>
+              The site also counts how many checks are run. When a check finishes, the page sends this site one
+              word: &ldquo;sample&rdquo; if everything you checked came from the built-in sample, or
+              &ldquo;own&rdquo; if it did not. From that the site keeps four more totals per day: sample checks
+              finished, other checks finished, people who ran a check, and people who ran one on addresses other
+              than the sample. The message does not say which addresses you checked, how many there were, or what
+              was found.
+            </p>
+            <p>
               To count you once a day without a cookie, the server combines your IP address and browser name with a
-              random value and stores only the resulting number, not the address. The random value and the numbers
-              are deleted shortly after the day ends (days run on UTC time). Until then, someone with access to
-              the database could test a guessed address against a number. Afterwards a number cannot be traced
-              back to you, and one day&rsquo;s visit cannot be linked to another. Restore points of the database
+              random value and stores only the resulting number, not the address. When you run a check, the same
+              number is stored again with a mark that says a check was run, and once more if the check was not the
+              sample, so that a person who runs several checks in a day is counted as one person. The random
+              value and the numbers are deleted shortly after the day ends (days run on UTC time). Until then,
+              someone with access to the database could test a guessed address against a number, and see whether
+              that number ran a check. Afterwards a number cannot be traced back to you, and one day&rsquo;s visit
+              cannot be linked to another. The daily totals are kept for 400 days. Restore points of the database
               are kept by {host} for up to 30 days, so during that time a deleted value could be brought back by
               someone with access to our account.
             </p>
@@ -143,8 +154,11 @@ export default function Privacy() {
               ends, whichever comes first.
             </p>
             <p>
-              The page sends this once, when it opens. It sends nothing when you run a check, and it never
-              includes anything typed into the checker or the form. You can see the request, to{" "}
+              The page reports itself once, when it opens, and reports a check once, when it finishes. While a
+              check is running the page sends the counter nothing, and leaving the page stops the check. The only
+              other requests the page makes to this site are for the site&rsquo;s own pages and files, for example
+              when you point at a link. Neither message ever includes anything typed into the checker or the form.
+              You can see both requests, to{" "}
               <span className="font-mono text-[0.9375em]">/api/hit</span>, in your browser&rsquo;s developer tools.
             </p>
           </>

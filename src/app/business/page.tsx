@@ -73,9 +73,9 @@ export default function Business() {
 
       <section className="mt-14 grid gap-px border border-rule bg-rule md:grid-cols-3" aria-label="Why this report">
         {[
-          ["Evidence, not a score", "Where a spend revealed a key, the report gives the transaction, its block height and the key itself, re-hashed to prove it belongs to that address. Taproot and pay-to-public-key outputs are exposed by their type, so there is no transaction to cite."],
-          ["Nothing to sell you afterwards", "We do not offer custody, a wallet, a token or a migration product. The report describes your exposure and what moving it would cost. What you do next is yours to decide."],
-          ["Honest about today's risk", "The report keeps two things apart: which keys are visible, and the fact that no known quantum computer can use them yet. It will not tell your board the sky is falling."],
+          ["Evidence you can check", "Where a spend revealed a key, the report gives the transaction, its block height and the key itself, re-hashed to prove it belongs to that address. Taproot and pay-to-public-key outputs are exposed by their type, so there is no transaction to cite."],
+          ["We only sell reports", "We do not offer custody, a wallet, a token or a migration product. The report describes your exposure and what moving it would cost."],
+          ["Exposure and present-day risk, stated separately", "The report says which keys are visible. Separately, and with a date, it says whether we know of any published attack that could use them, and quotes the December 2026 statements from US cyber agencies and Bitcoin developers with their caveats."],
         ].map(([t, d]) => (
           <div key={t} className="bg-sheet p-6">
             <h2 className="heading text-lg">{t}</h2>
@@ -119,7 +119,13 @@ export default function Business() {
           ))}
         </div>
 
-        <div className="mt-8 overflow-x-auto border border-rule bg-sheet">
+        <details className="group mt-6 border border-rule bg-sheet">
+          <summary className="flex items-baseline justify-between gap-6 px-4 py-3 font-semibold sm:px-6">
+            <span>Compare the plans line by line</span>
+            <span aria-hidden="true" className="text-muted group-open:hidden">+</span>
+            <span aria-hidden="true" className="hidden text-muted group-open:inline">−</span>
+          </summary>
+          <div className="overflow-x-auto border-t border-rule">
           <table className="w-full min-w-[42rem] border-collapse text-left text-[0.9375rem]">
             <caption className="sr-only">Plan comparison</caption>
             <thead>
@@ -141,7 +147,8 @@ export default function Business() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </details>
       </section>
 
       <section className="mt-20" aria-labelledby="how-h">

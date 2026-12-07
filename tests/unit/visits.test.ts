@@ -9,6 +9,7 @@ import {
   forgetExpired,
   handleHit,
   handleStats,
+  parseCheck,
   parseHit,
   readStats,
   resetVisits,
@@ -267,6 +268,92 @@ describe("counting a visit", () => {
   });
 });
 
+describe("counting a finished check", () => {
+  it("counts every check, and each person who ran one once a day", async () => {
+    await handleHit(hit({ p: "/" }), db, "CA", NOON);
+    await handleHit(hit({ c: "sample" }), db, "CA", NOON + 1);
+    await handleHit(hit({ c: "own" }), db, "CA", NOON + 2);
+    await handleHit(hit({ c: "own" }), db, "CA", NOON + 3);
+    await handleHit(hit({ c: "sample" }, { "x-real-ip": "203.0.113.77" }), db, "GB", NOON + 4);
+    expect(count("check", "sample")).toBe(2);
+    expect(count("check", "own")).toBe(2);
+    // Two people ran a check. One of them checked addresses of their own.
+    expect(count("checkers", "any")).toBe(2);
+    expect(count("checkers", "own")).toBe(1);
+    // A check is not a page view, and adds no visitor.
+    expect(count("page", "/")).toBe(1);
+    expect(count("visitors", "")).toBe(1);
+  });
+
+  it("counts the same person again the next day", async () => {
+    await handleHit(hit({ c: "own" }), db, "CA", NOON);
+    await handleHit(hit({ c: "own" }), db, "CA", NOON + DAY);
+    expect(count("checkers", "own", "2026-12-07")).toBe(1);
+    expect(count("checkers", "own", "2026-12-08")).toBe(1);
+  });
+
+  it("accepts the one word and nothing else", () => {
+    expect(parseCheck('{"c":"own"}')).toBe("own");
+    expect(parseCheck('{"c":"sample"}')).toBe("sample");
+    for (const body of [
+      '{"c":"other"}',
+      '{"c":1}',
+      '{"c":["own"]}',
+      '{"c":"own","n":5}',
+      '{"c":"own","a":"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"}',
+      '{"c":"own","p":"/"}',
+      '"own"',
+      "[]",
+      "",
+      "{",
+    ]) {
+      expect(parseCheck(body), body).toBeNull();
+    }
+  });
+
+  it("stores nothing that rides along with a check, and does not read it as a page view", async () => {
+    await tidy(db, NOON); // makes the empty tables, so they can be read below
+    await handleHit(hit({ c: "own", a: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" }), db, "CA", NOON);
+    await handleHit(hit({ c: "own", p: "/" }), db, "CA", NOON);
+    await handleHit(hit({ c: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" }), db, "CA", NOON);
+    expect(total()).toBe(0);
+    expect(db.rows("SELECT * FROM seen")).toHaveLength(0);
+  });
+
+  it("keeps only a number for the person, deleted with the day", async () => {
+    await handleHit(hit({ c: "own" }), db, "CA", NOON);
+    const everything = JSON.stringify([db.rows("SELECT * FROM counts"), db.rows("SELECT * FROM seen")]);
+    expect(everything).not.toContain("203.0.113");
+    expect(everything).not.toContain("Mozilla");
+    const marks = db.rows("SELECT id FROM seen").map((r) => String(r.id)).sort();
+    expect(marks).toHaveLength(2);
+    expect(marks[0]).toMatch(/^c[0-9a-f]{16}$/);
+    expect(marks[1]).toMatch(/^o[0-9a-f]{16}$/);
+    await tidy(db, NOON + DAY);
+    expect(db.rows("SELECT * FROM seen")).toHaveLength(0);
+    expect(count("check", "own")).toBe(1);
+  });
+
+  it("is held to the same limits and the same rules as a page view", async () => {
+    await tidy(db, NOON);
+    await handleHit(hit({ c: "own" }, { "sec-fetch-site": "cross-site" }), db, "CA", NOON);
+    await handleHit(hit({ c: "own" }, { "user-agent": "curl/8.4.0" }), db, "CA", NOON);
+    expect(total()).toBe(0);
+    for (let i = 0; i < 70; i += 1) await handleHit(hit({ c: "sample" }), db, "CA", NOON + i);
+    expect(count("check", "sample")).toBe(60);
+  });
+
+  it("never lets a failing database reach the page", async () => {
+    db.failOn = "INTO counts";
+    const r = await handleHit(hit({ c: "own" }), db, "CA", NOON);
+    expect(r.status).toBe(204);
+    db.failOn = null;
+    // The batch failed as a whole: no total and no mark was left behind.
+    expect(total()).toBe(0);
+    expect(db.rows("SELECT * FROM seen")).toHaveLength(0);
+  });
+});
+
 describe("what is kept about a visitor", () => {
   it("stores no address and no browser name, only a number", async () => {
     await handleHit(hit({ p: "/", r: "reddit.com" }), db, "CA", NOON);
@@ -320,7 +407,7 @@ describe("what is kept about a visitor", () => {
   it("and when the numbers are read after some quiet days", async () => {
     await handleHit(hit({ p: "/" }), db, "CA", NOON);
     const body = await readStats(db, 7, NOON + 3 * DAY);
-    expect(body.days[3]).toEqual({ day: "2026-12-07", visitors: 1, views: 1 });
+    expect(body.days[3]).toEqual({ day: "2026-12-07", visitors: 1, views: 1, checks: 0, checkers: 0 });
     expect(db.rows("SELECT id FROM seen")).toHaveLength(0);
     expect(db.rows("SELECT salt FROM salts")).toHaveLength(0);
   });
@@ -448,6 +535,10 @@ describe("the numbers for the owner", () => {
     await handleHit(hit({ p: "/", v: "x-thread" }), db, "CA", NOON);
     await handleHit(hit({ p: "/" }, { "x-real-ip": "203.0.113.50" }), db, "GB", NOON);
     await countEvent(db, "request sent", NOON);
+    await handleHit(hit({ c: "sample" }), db, "CA", NOON - DAY);
+    await handleHit(hit({ c: "own" }), db, "CA", NOON);
+    await handleHit(hit({ c: "own" }), db, "CA", NOON);
+    await handleHit(hit({ c: "sample" }, { "x-real-ip": "203.0.113.50" }), db, "GB", NOON);
 
     const r = await handleStats(stats("the-right-key", "?days=7"), db, "the-right-key", NOON);
     expect(r.status).toBe(200);
@@ -456,9 +547,17 @@ describe("the numbers for the owner", () => {
     expect(body.from).toBe("2026-12-01");
     expect(body.to).toBe("2026-12-07");
     expect(body.days).toHaveLength(7);
-    expect(body.days[5]).toEqual({ day: "2026-12-06", visitors: 1, views: 2 });
-    expect(body.days[6]).toEqual({ day: "2026-12-07", visitors: 2, views: 2 });
-    expect(body.days[0]).toEqual({ day: "2026-12-01", visitors: 0, views: 0 });
+    expect(body.days[5]).toEqual({ day: "2026-12-06", visitors: 1, views: 2, checks: 1, checkers: 1 });
+    expect(body.days[6]).toEqual({ day: "2026-12-07", visitors: 2, views: 2, checks: 3, checkers: 2 });
+    expect(body.days[0]).toEqual({ day: "2026-12-01", visitors: 0, views: 0, checks: 0, checkers: 0 });
+    expect(body.checks).toEqual([
+      { label: "own", n: 2 },
+      { label: "sample", n: 2 },
+    ]);
+    expect(body.checkers).toEqual([
+      { label: "any", n: 3 },
+      { label: "own", n: 1 },
+    ]);
     expect(body.pages).toEqual([
       { label: "/", n: 3 },
       { label: "/business", n: 1 },

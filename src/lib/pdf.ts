@@ -111,7 +111,7 @@ export async function buildPdfBytes(a: Assessment): Promise<ArrayBuffer> {
   }
 
   // Exploitability
-  heading("2. Can an exposed key be attacked today?");
+  heading("2. Can a quantum computer attack an exposed key today?");
   text(EXPLOITABILITY.headline + ".", { size: 11, bold: true, gap: 6 });
   for (const p of EXPLOITABILITY.body) text(p, { size: 9.5, gap: 6 });
   text("Sources: " + EXPLOITABILITY.citations.map((c) => `${CITATIONS[c].title} (${CITATIONS[c].url})`).join("; "), {

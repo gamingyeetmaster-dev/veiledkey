@@ -33,7 +33,7 @@ const nav = [
 export function SiteHeader() {
   return (
     <header className="border-b border-rule bg-paper">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-5 py-4 sm:px-8">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-1.5 px-5 py-3 sm:gap-y-2 sm:px-8 sm:py-4">
         <Link href="/" className="flex items-center gap-2.5" aria-label={`${site.name} home`}>
           <Mark className="h-4 w-auto" />
           <span className="heading text-lg">{site.name}</span>

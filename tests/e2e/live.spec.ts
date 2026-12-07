@@ -8,7 +8,7 @@ test("the sample assessment works against the live explorers", async ({ page, ba
   const hosts = new Set<string>();
   page.on("request", (r) => hosts.add(new URL(r.url()).hostname));
   await page.goto("/");
-  await page.getByRole("button", { name: "Try it with sample addresses" }).click();
+  await page.getByRole("button", { name: "Try a sample" }).click();
   const results = page.getByTestId("results");
   await results.waitFor({ timeout: 90_000 });
   await expect(results.getByRole("heading", { name: /of 5 addresses have an exposed key/ })).toBeVisible();

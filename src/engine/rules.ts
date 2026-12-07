@@ -111,15 +111,29 @@ export function isExposed(c: ExposureClass): boolean {
 /**
  * The second axis, deliberately constant: whether an exposed key can be
  * attacked today. It does not vary per address, so it is stated once.
+ *
+ * `recent` is the short form of the December 2026 paragraph in `body`, shown
+ * beside the headline so that "no quantum computer can" is not read as "no
+ * one is worried".
  */
+/**
+ * What the site can honestly say about attacks on a visible key, with the date
+ * it was last checked against public reporting. It is a statement of what we
+ * know, not a guarantee. Re-check and move the date together.
+ */
+export const NO_ATTACK_AS_OF = "7 December 2026";
+export const NO_KNOWN_ATTACK = `As of ${NO_ATTACK_AS_OF} we know of no published attack that recovers a Bitcoin private key from its public key.`;
+
 export const EXPLOITABILITY = {
   headline: "Not exploitable with any publicly known quantum computer today",
+  recent: `In December 2026 US cyber agencies said discoveries disclosed by US technology companies affect \u201csome cryptography currently in use\u201d, without naming which. ${NO_KNOWN_ATTACK}`,
   body: [
-    "An exposed public key is a precondition for a quantum attack, not the attack itself. Recovering a private key from a public key requires running Shor's algorithm on a fault-tolerant, cryptanalytically relevant quantum computer. NIST's October 2026 transition report states that no such computer currently exists.",
+    "An attack on a key has to start from the public key. With published methods, the only practical way to recover the private key from it is to run Shor's algorithm on a fault-tolerant, cryptanalytically relevant quantum computer. NIST's October 2026 transition report states that no such computer currently exists.",
     "A widely cited public estimate, from Google Quantum AI in March 2026, is that breaking a 256-bit elliptic-curve key would take fewer than 500,000 physical qubits running for minutes on a superconducting architecture with 0.1% physical error rates. Other published estimates assume different hardware and arrive at different figures. All of them describe what would be needed, not a machine that has been built.",
-    "Exposure matters because it is permanent. A key that is public today stays public, so funds left behind it would be within reach of such a machine if one is built, without the owner doing anything further.",
+    `On 2 December 2026 the US Office of the National Cyber Director, the NSA and CISA said that American \u201cSuper Intelligence\u201d companies, the statement's term for the developers of so-called frontier models, have disclosed discoveries that \u201cimpact the security of some cryptography currently in use\u201d, and that these advances \u201cdo not present an immediate and widespread threat to that cryptography\u201d. The statement names no algorithm. The next day nine Bitcoin developers made post-quantum signatures their \u201ctop priority\u201d and said they were \u201cnot aware of any concrete attacks\u201d. ${NO_KNOWN_ATTACK}`,
+    "Exposure matters because it is permanent. A key that is public today stays public. A future attack on that key, quantum or classical, could reach the funds behind it even if the owner never touches them again.",
   ],
-  citations: ["google2026", "google2026blog", "nist8547"],
+  citations: ["google2026", "google2026blog", "nist8547", "cisa2026", "devs2026"],
 } as const;
 
 export const LIMITATIONS: string[] = [

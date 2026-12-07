@@ -12,10 +12,23 @@ export const metadata: Metadata = pageMeta(
   "A plain-language guide to Bitcoin's quantum exposure: why visible public keys matter, which address types reveal them, what BIP-360 would change, and what holders can do now.",
 );
 
+// Adapted from the table in BIP-360.
+const scriptRows: { type: string; prefix: string; state: "yes" | "spend" | "draft"; when: string }[] = [
+  { type: "P2PK", prefix: "no address", state: "yes", when: "From the moment the output is created. The key is the locking script." },
+  { type: "P2PKH", prefix: "1…", state: "spend", when: "Only after the address spends for the first time." },
+  { type: "P2SH", prefix: "3…", state: "spend", when: "Only after a spend reveals the script and the keys inside it." },
+  { type: "P2WPKH", prefix: "bc1q… (42 characters)", state: "spend", when: "Only after the address spends for the first time." },
+  { type: "P2WSH", prefix: "bc1q… (62 characters)", state: "spend", when: "Only after a spend reveals the script and the keys inside it." },
+  { type: "P2TR, Taproot", prefix: "bc1p…", state: "yes", when: "From the moment the address exists. It encodes the output key directly." },
+  { type: "P2MR, proposed", prefix: "bc1z…", state: "draft", when: "Draft BIP-360 removes the key-path spend. Not active on mainnet." },
+];
+
 const toc = [
   ["hash", "Why a hash protects a key"],
   ["reuse", "Why address reuse is the main cause"],
   ["taproot", "Why Taproot is different"],
+  ["types", "Which address types show the key"],
+  ["december", "What changed in December 2026"],
   ["today", "What a quantum computer could do today"],
   ["two-attacks", "At-rest and on-spend attacks"],
   ["proposals", "What Bitcoin developers are proposing"],
@@ -92,6 +105,73 @@ export default function Learn() {
           in the output saves space, and argues that hiding a key behind a hash protects against quantum computers
           only weakly, because coins are unprotected while a spend confirms and much of the supply already has visible
           keys. It does mean a Taproot address is always reported as exposed here.
+        </p>
+      </div>
+
+      <h2 id="types" className="heading mt-14 scroll-mt-6 text-2xl">Which address types show the key</h2>
+      <p className="prose-block mt-4 text-ink-soft">
+        Adapted from the table in <Cite id="bip360">BIP-360</Cite>. &ldquo;After a spend&rdquo; is why address reuse
+        matters: the first spend publishes the key, and everything left at that address, or sent to it later, sits
+        behind it.
+      </p>
+      <div className="mt-6 overflow-x-auto border border-rule bg-sheet">
+        <table className="w-full min-w-[40rem] border-collapse text-left text-[0.9375rem]">
+          <thead>
+            <tr className="border-b border-rule text-[0.875rem] text-muted">
+              <th scope="col" className="px-4 py-3 font-semibold sm:px-6">Output type</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Address starts with</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Key visible at rest</th>
+              <th scope="col" className="px-4 py-3 font-semibold sm:pr-6">When</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scriptRows.map((r) => (
+              <tr key={r.type} className="border-b border-rule-soft last:border-b-0">
+                <th scope="row" className="whitespace-nowrap px-4 py-3 font-semibold sm:px-6">{r.type}</th>
+                <td className="hex px-4 py-3">{r.prefix}</td>
+                <td className="px-4 py-3">
+                  {r.state === "yes" ? (
+                    <span className="bg-bare-wash px-2 py-0.5 font-semibold text-bare">Always</span>
+                  ) : r.state === "spend" ? (
+                    <span className="bg-veil-wash px-2 py-0.5 font-semibold text-veil">After a spend</span>
+                  ) : (
+                    <span className="bg-amber-wash px-2 py-0.5 font-semibold text-amber">Not active</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-ink-soft sm:pr-6">{r.when}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="december" className="heading mt-14 scroll-mt-6 text-2xl">What changed in December 2026</h2>
+      <div className="prose-block mt-4 text-ink-soft">
+        <p>
+          On 2 December the US Office of the National Cyber Director, the NSA and CISA published{" "}
+          <Cite id="cisa2026">a joint statement</Cite> saying that American &ldquo;Super Intelligence&rdquo;
+          companies, its term for the developers of so-called frontier models, have disclosed discoveries that
+          &ldquo;impact the security of some cryptography currently in use&rdquo;. It names no algorithm, and gives
+          the agencies&rsquo; assessment that these advances &ldquo;do not present an immediate and widespread threat
+          to that cryptography&rdquo;.
+        </p>
+        <p>
+          On 3 December <Cite id="chrome2026">Google said</Cite> Chrome is moving the web to post-quantum
+          cryptography &ldquo;at a further accelerated pace to reflect increased urgency&rdquo;, and intends to stop
+          trusting certificate-authority keys on the P-256 elliptic curve from 15 March 2027. The post does not
+          mention Bitcoin, which uses a different curve of the same size, secp256k1.
+        </p>
+        <p>
+          The same day <Cite id="devs2026">nine Bitcoin developers</Cite> wrote that they are making post-quantum
+          signatures &ldquo;our top priority&rdquo; and intend to draft proposals by the end of January 2027. They
+          added: &ldquo;We are not aware of any concrete attacks, and have no non-public information, but feel the
+          time to act is now.&rdquo;
+        </p>
+        <p>
+          No statement says a Bitcoin key has been broken. The agencies and Google both say their work on new
+          cryptography has been accelerated, and the developers say &ldquo;the time to act is now&rdquo;. An attack
+          on Bitcoin&rsquo;s signatures would have to start from a visible public key, whether it comes from a
+          quantum computer or from new mathematics. This site checks for that.
         </p>
       </div>
 

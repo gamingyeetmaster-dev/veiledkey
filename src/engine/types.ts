@@ -5,7 +5,7 @@
  * same code runs in the browser, in tests and in the command-line runner.
  */
 
-export const METHODOLOGY_VERSION = "1.0.0";
+export const METHODOLOGY_VERSION = "1.0.1";
 
 /** Locking-script families the engine can classify. */
 export type ScriptType =

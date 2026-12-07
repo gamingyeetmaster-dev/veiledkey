@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { pageLabel } from "@/config/pages";
+import { site } from "@/config/site";
 
 /**
  * Tells this site's own endpoint that a page was opened, so visits can be
@@ -10,10 +11,27 @@ import { pageLabel } from "@/config/pages";
  *
  * It sends the page's name, never its full address, and on the first page of
  * a visit the host name of the site the visitor arrived from and the tag of a
- * link that ended in ?via=some-tag. It sends nothing else, at no other time:
- * nothing typed into the checker or the form, and nothing while a check runs.
- * It uses no cookie and no storage.
+ * link that ended in ?via=some-tag. The one other message is `reportCheck`
+ * below. Nothing typed into the checker or the form is ever sent, and the
+ * counter is sent nothing while a check runs. It uses no cookie and no storage.
  */
+
+/**
+ * Tells the counter that a check has finished, so the owner can see how many
+ * were run. The whole message is one word: "sample" when everything checked
+ * came from the built-in sample, "own" otherwise (src/lib/check-kind.ts). No
+ * address, no count of addresses and nothing about the result goes with it.
+ * A counter that cannot be reached must never cost the visitor their result,
+ * so nothing here is allowed to throw.
+ */
+export function reportCheck(kind: "own" | "sample"): void {
+  try {
+    if (!site.visitCounter || navigator.webdriver || typeof navigator.sendBeacon !== "function") return;
+    navigator.sendBeacon("/api/hit", JSON.stringify({ c: kind }));
+  } catch {
+    // Not counted. The check itself is unaffected.
+  }
+}
 
 let landed = false;
 

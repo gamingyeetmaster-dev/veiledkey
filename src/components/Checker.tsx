@@ -1,17 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { assessTargets, deepenEvidence, parseBatch, TooManyTargetsError } from "@/engine/assess";
 import { BLOCKSTREAM, EsploraClient, EsploraError, MEMPOOL_SPACE } from "@/engine/esplora";
 import type { Assessment } from "@/engine/types";
 import { SAMPLE_INPUT, site } from "@/config/site";
+import { checkKind } from "@/lib/check-kind";
 import { Results } from "./Results";
-import { SAMPLE_EVENT } from "./SampleLink";
+import { reportCheck } from "./VisitCounter";
 
 type Phase = "idle" | "running" | "done";
 
-export function Checker() {
+const never = () => () => {};
+/** False in the page as the server sent it, true once the page's script is running. */
+const useStarted = () => useSyncExternalStore(never, () => true, () => false);
+
+/**
+ * The form and what comes out of it are two separate boxes, laid out by the
+ * page: the home page puts the form beside the headline and the results
+ * across the full width below. `formClassName` and `outputClassName` place
+ * them in the page's grid.
+ */
+export function Checker({ formClassName = "", outputClassName = "" }: { formClassName?: string; outputClassName?: string }) {
   const inputId = useId();
   const [text, setText] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -21,9 +32,15 @@ export function Checker() {
   const [secretWarning, setSecretWarning] = useState<string | null>(null);
   const [crossCheck, setCrossCheck] = useState(true);
   const [scanning, setScanning] = useState<number | null>(null);
+  /** The text the results on screen were made from, so the status line can say they are current. */
+  const [finishedFor, setFinishedFor] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
-  const formRef = useRef<HTMLFormElement | null>(null);
+  const started = useStarted();
+
+  // Leaving the page stops a check that is still running. Without this it would
+  // carry on behind the next page and be counted as finished.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const preview = useMemo(() => parseBatch(text), [text]);
   const overLimit = preview.targets.length > site.freeLimit;
@@ -120,7 +137,12 @@ export function Checker() {
         if (controller.signal.aborted) return;
         setAssessment(result);
         setPhase("done");
-        requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        setFinishedFor(value);
+        // One word to the site's own counter: that a check finished. Never what was checked or found.
+        // A check in which no address could be read from the explorers is not counted.
+        if (result.findings.length > 0) reportCheck(checkKind(batch.targets));
+        // No `behavior` here: the page's own CSS scrolls smoothly, and not at all for people who ask for less motion.
+        requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ block: "start" }));
       } catch (e) {
         if (controller.signal.aborted || (e instanceof EsploraError && e.kind === "aborted")) {
           setPhase("idle");
@@ -164,44 +186,43 @@ export function Checker() {
     void run(SAMPLE_INPUT);
   };
 
-  // The "try the sample" button at the top of the page asks for the same thing as the one in the form.
-  useEffect(() => {
-    const onSample = () => {
-      // Go to the form even when a check is already running, so the press is never a dead one.
-      // Focus goes with it: otherwise the next Tab would start from the top of the page again.
-      formRef.current?.scrollIntoView({ block: "start" });
-      formRef.current?.focus({ preventScroll: true });
-      if (phase === "running") return;
-      loadSample();
-    };
-    window.addEventListener(SAMPLE_EVENT, onSample);
-    return () => window.removeEventListener(SAMPLE_EVENT, onSample);
-  });
-
   const counted = preview.targets.length;
   const rejected = preview.rejected.length;
 
+  const hasOutput = Boolean(secretWarning || error || (assessment && phase === "done"));
+
   return (
-    <div>
+    <div className="contents">
       <form
-        ref={formRef}
+        id="check"
         onSubmit={(e) => {
           e.preventDefault();
           void run(text);
         }}
-        tabIndex={-1}
         aria-label="Check Bitcoin addresses"
-        className="scroll-mt-4 border border-ink bg-sheet"
+        className={`scroll-mt-4 border border-ink bg-sheet ${formClassName}`}
       >
-        <label htmlFor={inputId} className="block px-4 pt-4 text-[0.9375rem] font-semibold sm:px-5">
-          Bitcoin addresses to check
-        </label>
-        <p id={`${inputId}-help`} className="px-4 pt-1 text-[0.875rem] text-muted sm:px-5">
-          One address, or up to {site.freeLimit} separated by lines, commas or spaces. A raw public key also works, for
-          old pay-to-public-key outputs. An address is public information, and nobody can spend with one today. It
-          goes from your browser to mempool.space and, for cross-checking or failover, blockstream.info, never to our
-          servers.
+        <div className="flex items-center justify-between gap-4 px-4 pt-3.5 sm:px-5">
+          <label htmlFor={inputId} className="text-[0.9375rem] font-semibold">
+            Bitcoin addresses to check
+          </label>
+          <button
+            type="button"
+            onClick={loadSample}
+            disabled={!started || phase === "running"}
+            className="shrink-0 border border-ink px-3 py-1.5 text-[0.9375rem] font-semibold hover:bg-paper disabled:opacity-50"
+          >
+            Try a sample
+          </button>
+        </div>
+        <p id={`${inputId}-help`} className="px-4 pt-1.5 text-[0.875rem] text-muted sm:px-5">
+          Paste up to {site.freeLimit}, one per line. They go from your browser to public block explorers, never to us.
         </p>
+        <noscript>
+          <p className="px-4 pt-1.5 text-[0.875rem] text-bare sm:px-5">
+            The check runs in your browser and needs JavaScript, which is switched off here.
+          </p>
+        </noscript>
         <textarea
           id={inputId}
           aria-describedby={`${inputId}-help ${inputId}-status`}
@@ -210,13 +231,13 @@ export function Checker() {
             const native = e.nativeEvent as InputEvent;
             onChange(e.target.value, native.inputType, native.data);
           }}
-          rows={4}
+          rows={3}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
           autoComplete="off"
           placeholder={"bc1q…\n1…\n3…"}
-          className="hex mt-3 block w-full resize-y border-y border-rule bg-paper/50 px-4 py-3 text-[0.9375rem] leading-relaxed outline-none placeholder:text-muted/70 focus:bg-sheet sm:px-5"
+          className="hex mt-3 block w-full resize-y border-y border-rule bg-paper/50 px-4 py-3 text-[0.9375rem] leading-relaxed outline-none placeholder:text-muted/70 focus:bg-sheet sm:min-h-[8.5rem] sm:px-5"
         />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-5">
           {phase === "running" ? (
@@ -240,15 +261,7 @@ export function Checker() {
               {counted > 1 ? `Check ${counted} addresses` : "Check exposure"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={loadSample}
-            disabled={phase === "running"}
-            className="border border-ink px-5 py-2.5 font-semibold hover:bg-paper disabled:opacity-50"
-          >
-            Try it with sample addresses
-          </button>
-          <label className="ml-auto flex items-center gap-2 text-[0.875rem] text-muted">
+          <label className="flex items-center gap-2 text-[0.875rem] text-muted">
             <input
               type="checkbox"
               checked={crossCheck}
@@ -271,6 +284,10 @@ export function Checker() {
               </Link>
               .
             </span>
+          ) : phase === "done" && assessment && finishedFor === text ? (
+            <span className="text-ink">Check finished. The results are below.</span>
+          ) : counted === 0 && rejected > 0 && !held ? (
+            <span className="text-bare">Not recognised: {preview.rejected[0].message}</span>
           ) : counted > 0 ? (
             <span>
               {counted} recognised{rejected > 0 ? `, ${rejected} not recognised` : ""}
@@ -278,28 +295,29 @@ export function Checker() {
             </span>
           ) : (
             <span>
-              Runs in your browser. Never enter a private key or seed phrase: if the page recognises one,
-              nothing is sent.
+              Never paste a private key or seed phrase. <Link href="/privacy" className="link">What this site sees</Link>
             </span>
           )}
         </div>
       </form>
 
-      {secretWarning && (
-        <p role="alert" className="mt-4 border-l-4 border-bare bg-bare-wash px-4 py-3 text-[0.9375rem]">
-          {secretWarning}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-4 border-l-4 border-bare bg-bare-wash px-4 py-3 text-[0.9375rem]">
-          {error}
-        </p>
-      )}
-
-      <div ref={resultsRef} className="scroll-mt-6">
-        {assessment && phase === "done" && (
-          <Results assessment={assessment} onLocate={locate} scanning={scanning} />
+      {/* Left out of the page until there is something in it, so it takes no room in the page's grid. */}
+      <div className={hasOutput ? `grid min-w-0 gap-4 ${outputClassName}` : "hidden"}>
+        {secretWarning && (
+          <p role="alert" className="border-l-4 border-bare bg-bare-wash px-4 py-3 text-[0.9375rem]">
+            {secretWarning}
+          </p>
         )}
+        {error && (
+          <p role="alert" className="border-l-4 border-bare bg-bare-wash px-4 py-3 text-[0.9375rem]">
+            {error}
+          </p>
+        )}
+        <div ref={resultsRef} className="min-w-0 scroll-mt-6">
+          {assessment && phase === "done" && (
+            <Results assessment={assessment} onLocate={locate} scanning={scanning} />
+          )}
+        </div>
       </div>
     </div>
   );
