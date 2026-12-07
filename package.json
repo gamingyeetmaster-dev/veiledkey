@@ -1,0 +1,45 @@
+{
+  "name": "veiledkey",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run tests/unit",
+    "test:live": "LIVE=1 vitest run tests/integration",
+    "build:e2e": "E2E_DIST=.next-e2e INQUIRY_WEBHOOK_URL=http://127.0.0.1:4314/hook RESEND_API_KEY= NEXT_PUBLIC_CONTACT_EMAIL= NEXT_PUBLIC_SITE_URL= next build && E2E_DIST=.next-e2e-bare INQUIRY_WEBHOOK_URL= RESEND_API_KEY= NEXT_PUBLIC_CONTACT_EMAIL= NEXT_PUBLIC_SITE_URL= next build",
+    "test:e2e": "npm run build:e2e && playwright test",
+    "test:e2e:cloudflare": "node scripts/build-cloudflare.ts --test && playwright test --config playwright.cloudflare.config.ts",
+    "build:cloudflare": "node scripts/build-cloudflare.ts",
+    "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy --config cloudflare/service.jsonc && wrangler pages deploy --branch main --commit-dirty=true && node scripts/check-cloudflare.ts",
+    "typecheck": "tsc --noEmit",
+    "assess": "node scripts/assess.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@scure/base": "^2.4.0",
+    "@scure/bip39": "^2.4.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  },
+  "type": "module"
+}

@@ -1,0 +1,30 @@
+{
+  // The inquiry service: the Worker "veiledkey". `npm run deploy:cloudflare` publishes it
+  // before the site. It runs cloudflare/worker.ts with no files and no public address;
+  // the site (../wrangler.jsonc) reaches it through its INQUIRY binding.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "veiledkey",
+  "main": "worker.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // No request logs are kept: the privacy page says the form's sender is held in working memory only.
+  "observability": { "enabled": false },
+  "vars": {
+    // The header in which the site passes on the visitor's address (FORWARDED_CLIENT in worker.ts).
+    "CLIENT_IP_HEADER": "x-veiledkey-client-ip"
+  },
+  // Where visit counts are kept (src/server/visits.ts). The id names the database; it is not a secret.
+  "d1_databases": [
+    { "binding": "VISITS", "database_name": "veiledkey-visits", "database_id": "9c381a29-5753-4bae-9304-e7e0704ea8c9" }
+  ],
+  // Once a day, shortly after midnight UTC, the day before's visitor numbers and the random
+  // value they were made with are deleted (`scheduled` in worker.ts).
+  "triggers": { "crons": ["7 0 * * *"] }
+  // Secrets, set once with `npx wrangler secret put NAME --name veiledkey` (never written in a file):
+  //   RESEND_API_KEY   a Resend API key with sending access
+  //   INQUIRY_TO       the inbox inquiries are sent to (an email address)
+  //   STATS_KEY        the password for the /stats page, twelve characters or more, plain letters, digits and symbols
+  // Optional: INQUIRY_FROM, a sender on a domain verified in Resend.
+}

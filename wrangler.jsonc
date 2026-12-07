@@ -1,0 +1,13 @@
+{
+  // The site: the Cloudflare Pages project "veiledkey", at https://veiledkey.pages.dev.
+  // `npm run deploy:cloudflare` publishes it. The pages are static files; code runs
+  // only for /api/* (the request form, the visit counter and its numbers).
+  // Everything Cloudflare serves is in ./out, written by scripts/build-cloudflare.ts.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "veiledkey",
+  "pages_build_output_dir": "./out",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The service (cloudflare/service.jsonc), which holds the delivery secrets and the visit counts.
+  "services": [{ "binding": "INQUIRY", "service": "veiledkey" }]
+}
